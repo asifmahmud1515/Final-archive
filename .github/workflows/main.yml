@@ -1,0 +1,61 @@
+name: Build APK from tar.gz
+
+on:
+  workflow_dispatch:  # Run manually from the Actions tab
+    inputs:
+      tar_url:
+        description: 'URL to the tar.gz file (e.g. GitHub release asset)'
+        required: true
+  # Or trigger on push/tag if the tar.gz is in the repo
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (optional, if you need other files)
+        uses: actions/checkout@v4
+
+      - name: Download tar.gz
+        run: |
+          wget -O source.tar.gz "${{ github.event.inputs.tar_url || 'https://example.com/your-source.tar.gz' }}"
+
+      - name: Extract tar.gz
+        run: |
+          mkdir -p extracted-source
+          tar -xzf source.tar.gz -C extracted-source --strip-components=1  # Adjust --strip-components if needed
+
+      - name: Set up JDK 17 (Android typically needs 17+)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3  # Or use built-in if you prefer
+
+      - name: Make Gradle wrapper executable
+        working-directory: ./extracted-source
+        run: chmod +x ./gradlew
+
+      - name: Build Debug APK
+        working-directory: ./extracted-source
+        run: ./gradlew assembleDebug --stacktrace
+
+      # Optional: Build signed Release APK (recommended for production)
+      # - name: Build Release APK
+      #   working-directory: ./extracted-source
+      #   env:
+      #     KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      #     KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      #     KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      #   run: ./gradlew assembleRelease
+
+      - name: Upload APK as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: built-apk
+          path: extracted-source/app/build/outputs/apk/debug/app-debug.apk  # Adjust path if your module is different (e.g. :app or root)
+          # For release: extracted-source/app/build/outputs/apk/release/app-release.apk
+          
